@@ -1,5 +1,6 @@
 package ir.konkur.coach
 
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 data class Subject(val name: String, val group: String, val coef: Int)
@@ -33,4 +34,24 @@ object Planner {
         if (review >= 10) blocks.add(Block("مرور: " + SUBJECTS[weak].name, review))
         return blocks
     }
+}
+
+data class Slot(val subject: String, val start: Int, val end: Int)
+
+/** چیدن درس‌ها در بازهٔ مطالعه (دقیقه از نیمه‌شب) با ۱۰ دقیقه استراحت بین درس‌ها. */
+fun buildSlots(ws: Int, we: Int, levels: List<Int>, daysLeft: Int): List<Slot> {
+    val total = we - ws
+    if (total < 20) return emptyList()
+    fun pieces(budget: Int): List<Block> =
+        Planner.plan(budget, levels, daysLeft).flatMapIndexed { o, b ->
+            val n = ceil(b.minutes / 60.0).toInt().coerceAtLeast(1)
+            val s = b.minutes / n / 5 * 5
+            List(n) { i -> Triple(i, o, Block(b.subject, if (i < n - 1) s else b.minutes - s * (n - 1))) }
+        }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+    var p = pieces(total)
+    p = pieces(total - 10 * (p.size - 1).coerceAtLeast(0))
+    var t = ws
+    val out = mutableListOf<Slot>()
+    for (b in p) { if (t + b.minutes > we) break; out.add(Slot(b.subject, t, t + b.minutes)); t += b.minutes + 10 }
+    return out.take(30)
 }
